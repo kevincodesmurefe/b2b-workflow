@@ -43,6 +43,8 @@ export interface Refresh {
 
 export const refresh = async (userId: number, tenantId: number, oldToken: string): Promise<Refresh> => {
     const exists = await getUserById(userId, tenantId);
+    console.log(userId, tenantId)
+    console.log(exists);
     const checkTenant = await get(tenantId, true);
     if (!exists || checkTenant.length === 0) { throw new AppError('User not found', 404); }
     const refreshToken = generateRefreshToken(exists);

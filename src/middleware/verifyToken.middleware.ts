@@ -19,9 +19,11 @@ export const verifyAccessToken = async ( req: Request, res: Response, next: Next
     const token = headers.split(" ")[1];
     try {
         const decoded = jwt.verify(token, config.secrets.jwtSecret) as AccessTokenPayload;
+        console.log('Decoded access token:', decoded);
+console.log('Tenant ID:', decoded.tenantId);
         const session = await checkById(decoded.sessionId);
         if (!session || !session.isActive || session.tokenVersion !== decoded.tokenVersion) { next(new AppError('Session revoked', 401)); return; }
-        req.user = { sessionId: decoded.sessionId, userId: decoded.userId, role: decoded.role, tenantId: decoded.tenantId };
+        req.user = { sessionId: decoded.sessionId, userId: Number(decoded.userId), role: decoded.role, tenantId: Number(decoded.tenantId) };
         next();
         return;
     } catch (error) {
