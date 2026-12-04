@@ -51,9 +51,10 @@ export const packOrder = async ( tenantId: number, orderId: number ): Promise<or
     return await orderModel.packOrder(tenantId, orderId);
 };
 
-export const dispatchOrder = async ( tenantId: number, orderId: number): Promise<orderModel.Order> => {
+export const dispatchOrder = async ( tenantId: number, orderId: number, userId: number): Promise<orderModel.Order> => {
     if (!Number.isInteger(orderId) || orderId <= 0) throw new AppError('Invalid order ID', 400);
-    return await orderModel.dispatchOrder(tenantId, orderId);
+    if (!Number.isInteger(userId) || userId <= 0) throw new AppError('Invalid user ID', 400);
+    return await orderModel.dispatchOrder(tenantId, orderId, userId);
 };
 
 export const deliverOrder = async ( tenantId: number, orderId: number ): Promise<orderModel.Order> => {

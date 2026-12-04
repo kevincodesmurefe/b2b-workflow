@@ -69,12 +69,12 @@ export const addOrderItem = async ( tenantId: number, orderId: number, productId
         
         const unitPrice = productResult.rows[0].unit_price;
 
-        await client.query(
-            `INSERT INTO order_items (tenant_id, order_id, product_id, quantity, unit_price, line_total) VALUES ($1, $2, $3, $4, $5, $4 * $5)
-            ON CONFLICT (order_id, product_id) DO UPDATE SET quantity = order_items.quantity + EXCLUDED.quantity,
-                line_total = ( order_items.quantity + EXCLUDED.quantity ) * order_items.unit_price`,
-            [tenantId, orderId, productId, quantity, unitPrice]
-        );
+      await client.query( `INSERT INTO order_items (tenant_id, order_id, product_id, quantity, unit_price, line_total)
+    VALUES ($1, $2, $3, $4, $5, $4::integer * $5::numeric)
+    ON CONFLICT (order_id, product_id) DO UPDATE
+    SET quantity = order_items.quantity + EXCLUDED.quantity,
+        line_total = (order_items.quantity + EXCLUDED.quantity) * order_items.unit_price`,
+    [tenantId, orderId, productId, quantity, unitPrice] );
         await updateOrderTotalOnClient(client, tenantId, orderId);
         await client.query('COMMIT');
     } catch (error) {
@@ -92,9 +92,8 @@ export const updateOrderItem = async ( tenantId: number, orderId: number, itemId
     try {
         await client.query('BEGIN');
         await getPendingOrderOnClient(client, tenantId, orderId);
-        const result = await client.query( `UPDATE order_items SET quantity = $1, line_total = $1 * unit_price
-            WHERE tenant_id = $2 AND order_id = $3 AND id = $4 RETURNING id`, [quantity, tenantId, orderId, itemId] );
-
+        const result = await client.query( `UPDATE order_items SET quantity = $1, line_total = $1::integer * unit_price WHERE tenant_id = $2 AND order_id = $3 AND id = $4 RETURNING id`,
+    [quantity, tenantId, orderId, itemId] );
         if (!result.rowCount) throw new AppError('Order item not found', 404);
         await updateOrderTotalOnClient(client, tenantId, orderId);
         await client.query('COMMIT');
@@ -190,7 +189,7 @@ export const packOrder = async ( tenantId: number, orderId: number ): Promise<Or
 };
 
 
-export const dispatchOrder = async ( tenantId: number, orderId: number ): Promise<Order> => {
+export const dispatchOrder = async ( tenantId: number, orderId: number, userId: number ): Promise<Order> => {
     const client = await pool.connect();
 
     try {
@@ -200,14 +199,17 @@ export const dispatchOrder = async ( tenantId: number, orderId: number ): Promis
         const order = orderResult.rows[0];
         if (order.status !== 'packed') throw new AppError('Only packed orders can be dispatched', 400);
         const itemsResult = await client.query( `SELECT product_id AS "productId", quantity FROM order_items WHERE tenant_id = $1 AND order_id = $2 ORDER BY product_id`, [tenantId, orderId] );
+
         for (const item of itemsResult.rows) {
             const inventoryResult = await client.query( `UPDATE inventory
                 SET quantity = quantity - $1, reserved_quantity = reserved_quantity - $1, updated_at = NOW()
                 WHERE tenant_id = $2 AND warehouse_id = $3 AND product_id = $4 AND quantity >= $1 AND reserved_quantity >= $1
                 RETURNING id`, [ item.quantity, tenantId, order.warehouseId, item.productId ] );
             if (!inventoryResult.rowCount) throw new AppError( 'Unable to dispatch: inventory reservation is inconsistent', 400 );
-            await client.query( `INSERT INTO stock_movements (tenant_id, warehouse_id, product_id, change_quantity, reason) VALUES ($1, $2, $3, $4, 'sale')`, [ tenantId, order.warehouseId, item.productId, -item.quantity ] );
+
+            await client.query( `INSERT INTO stock_movements (tenant_id, warehouse_id, product_id, change_quantity, reason, reference_type, reference_id, created_by) VALUES ($1, $2, $3, $4, 'sale', 'order', $5, $6)`, [ tenantId, order.warehouseId, item.productId, -item.quantity, orderId, userId ] );
         }
+
         const result = await client.query( `UPDATE orders SET status = 'dispatched', updated_at = NOW() WHERE tenant_id = $1 AND id = $2 RETURNING ${ORDER_COLUMNS}`, [tenantId, orderId] );
         await client.query('COMMIT');
         return result.rows[0];
