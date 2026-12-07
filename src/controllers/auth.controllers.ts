@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { login, refresh, logout, logoutAll } from "../services/auth.services";
 import { RefreshBody } from "../middleware/verifyToken.middleware";
-import { error } from "node:console";
 import { AppError } from "../utils/appError";
 
 interface Login {

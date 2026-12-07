@@ -7,7 +7,6 @@ interface Create {
     tokenVersion: number;
 }
 
-// Hash the token before storing or comparing it.
 const hashToken = (token: string): string => { return createHash("sha256").update(token).digest("hex"); };
 
 export const create = async ( userId: number, refreshToken: string, deviceName?: string ): Promise<Create> => {
@@ -29,11 +28,7 @@ export const revokeSessionById = async ( id: number, token: string ): Promise<bo
     return (result.rowCount ?? 0) > 0;
 };
 
-export const update = async (
-    userId: number,
-    oldToken: string,
-    newToken: string
-): Promise<Create | null> => {
+export const update = async ( userId: number, oldToken: string, newToken: string ): Promise<Create | null> => {
     const oldTokenHash = hashToken(oldToken);
     const newTokenHash = hashToken(newToken);
     const result = await pool.query( `UPDATE sessions  SET refresh_token_hash = $1, token_version = token_version + 1 WHERE user_id = $2 AND refresh_token_hash = $3
