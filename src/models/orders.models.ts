@@ -43,9 +43,26 @@ const getPendingOrderOnClient = async ( client: PoolClient, tenantId: number, or
     if (result.rows[0].status !== 'pending')  throw new AppError('Only pending orders can be modified', 400);
 };
 
-export const createOrder = async ( tenantId: number, customerId: number, warehouseId: number, userId: number ): Promise<Order> => {
-    const result = await pool.query( `INSERT INTO orders (tenant_id, customer_id, warehouse_id, created_by) VALUES ($1, $2, $3, $4) RETURNING ${ORDER_COLUMNS}`, [tenantId, customerId, warehouseId, userId] );
-    return result.rows[0];
+export const createOrder = async (tenantId: number, customerId: number, warehouseId: number, userId: number): Promise<Order> => {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+        const customer = await client.query( `SELECT id FROM customers WHERE tenant_id = $1 AND id = $2 AND is_active = true FOR SHARE`, [tenantId, customerId] );
+        if (!customer.rowCount) throw new AppError('Customer not found or inactive', 400);
+        const warehouse = await client.query( `SELECT id FROM warehouses WHERE tenant_id = $1 AND id = $2 AND is_active = true FOR SHARE`, [tenantId, warehouseId] );
+        if (!warehouse.rowCount) throw new AppError('Warehouse not found or inactive', 400);
+
+        const result = await client.query( `INSERT INTO orders (tenant_id, customer_id, warehouse_id, created_by)
+            VALUES ($1, $2, $3, $4) RETURNING ${ORDER_COLUMNS}`, [tenantId, customerId, warehouseId, userId] );
+        await client.query('COMMIT');
+        return result.rows[0];
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
 };
 
 export const getOrder = async ( tenantId: number, orderId: number ): Promise<OrderDetails> => {

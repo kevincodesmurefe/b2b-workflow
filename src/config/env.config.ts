@@ -23,6 +23,10 @@ interface AppConfig {
         emailUser: string;
         emailPass: string;
     };
+    redis: {
+        redisHost: string;
+        redisPort: number;
+    };
 };
 
 function loadConfig(): AppConfig {
@@ -39,7 +43,9 @@ function loadConfig(): AppConfig {
         REFRESH_SECRET,
         PASSWORD_RESET_SECRET,
         EMAIL_USER,
-        EMAIL_PASS
+        EMAIL_PASS,
+        REDIS_HOST,
+        REDIS_PORT
     }  = process.env; 
 
     const PORT = process.env.PORT;
@@ -56,7 +62,9 @@ function loadConfig(): AppConfig {
     !PASSWORD_RESET_SECRET ||
     !EMAIL_USER ||
     !EMAIL_PASS || 
-    !NODE_ENV) {
+    !NODE_ENV ||
+    !REDIS_HOST ||
+    !REDIS_PORT) {
         throw new Error("Missing required environment variables");
     }
 
@@ -80,6 +88,10 @@ function loadConfig(): AppConfig {
     email: {
         emailUser: EMAIL_USER,
         emailPass: EMAIL_PASS
+    },
+    redis: {
+        redisHost: REDIS_HOST,
+        redisPort: Number(REDIS_PORT)
     }
 };
 }

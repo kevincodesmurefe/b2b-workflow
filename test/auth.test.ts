@@ -14,8 +14,9 @@ describe('Authentication integration tests', () => {
     const deliveryEmail = `delivery-${crypto.randomUUID()}@example.com`;
 
     beforeAll(async () => {
-        if (config.nodeEnv !== 'test' || config.db.dbName !== 'b2b_platform_test') {
-            throw new Error('Tests must use the b2b_platform_test database');
+       
+        if (config.nodeEnv !== 'test' || config.db.dbName !== 'b2b_workflow_test') {
+            throw new Error('Tests must use the b2b_workflow_test database');
         }
 
         const tenant = await pool.query(

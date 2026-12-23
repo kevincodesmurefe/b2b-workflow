@@ -1,4 +1,5 @@
 import { pool } from '../db/pool';
+import { releaseInventoryOnClient } from './inventory.models';
 
 export interface Customer {
     id: number;
@@ -45,10 +46,43 @@ export const update = async (id: number, tenantId: number, businessName?: string
     return result.rows[0] ?? null;
 }
 
+
 export const deactivate = async (id: number, tenantId: number): Promise<boolean> => {
-    const result = await pool.query(`UPDATE customers SET is_active = false WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
-    return (result.rowCount ?? 0) > 0;
-}
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const customerResult = await client.query( `SELECT id FROM customers WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [id, tenantId] );
+        if (!customerResult.rowCount) {
+            await client.query('ROLLBACK');
+            return false;
+        }
+
+        await client.query( `UPDATE customers SET is_active = false WHERE id = $1 AND tenant_id = $2`, [id, tenantId] );
+        const ordersResult = await client.query( `SELECT id, warehouse_id AS "warehouseId", status FROM orders WHERE tenant_id = $1 AND customer_id = $2 AND status IN ('pending', 'confirmed', 'packed') ORDER BY id FOR UPDATE`, [tenantId, id] );
+        for (const order of ordersResult.rows) {
+            if (order.status === 'confirmed' || order.status === 'packed') {
+                const itemsResult = await client.query( `SELECT product_id AS "productId", quantity FROM order_items WHERE tenant_id = $1 AND order_id = $2 ORDER BY product_id`, [tenantId, order.id] );
+
+                for (const item of itemsResult.rows) await releaseInventoryOnClient( client, tenantId, order.warehouseId, item.productId, item.quantity );
+            }
+        }
+
+        if (ordersResult.rowCount) {
+            const orderIds = ordersResult.rows.map(order => order.id);
+            await client.query( `UPDATE orders SET status = 'cancelled', updated_at = NOW() WHERE tenant_id = $1 AND id = ANY($2::int[])`, [tenantId, orderIds] );
+        }
+
+        await client.query('COMMIT');
+        return true;
+
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+};
+
 
 export const reactivate = async (id: number, tenantId: number): Promise<boolean> => {
     const result = await pool.query(`UPDATE customers SET is_active = true WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
